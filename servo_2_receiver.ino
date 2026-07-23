@@ -1,56 +1,65 @@
 #include <Servo.h>
 
-Servo servoB;
+// Pin definitions
+const int microServoPin = 10;  // PWM pin for micro servo
 
-const int servoPinB = 8;
-const int potPinA = A0;
-const int potPinB = A1;
+// Create servo object
+Servo microServo;
 
-const int DELAY = 20;
-const int TOLERANCE = 3;
-
-const int MIN_A = 110;
-const int MAX_A = 490;
-
-const int MIN_B = 65;
-const int MAX_B = 610;
-
-int mapConstrained(int x, int in_min, int in_max, int out_min, int out_max) {
-  x = constrain(x, in_min, in_max);
-  return map(x, in_min, in_max, out_min, out_max);
-}
-
-int readAngle(int potPin, int minVal, int maxVal) {
-  int potValue = analogRead(potPin);
-  return mapConstrained(potValue, minVal, maxVal, 0, 180);
-}
+// Position variables
+int receivedPosition = 90;     // Position received from sender Arduino
+String incomingData = "";      // String to hold incoming data
+boolean newData = false;       // Flag to indicate if new data has been received
 
 void setup() {
   Serial.begin(9600);
-  servoB.attach(servoPinB);
+  
+  // Initialize micro servo
+  microServo.attach(microServoPin);
+  
+  // Move to center position initially
+  microServo.write(90);
+  
+  Serial.println("Receiver Arduino - Micro Servo");
+  Serial.println("Waiting for position data from sender Arduino...");
 }
 
 void loop() {
-  int rawA = analogRead(potPinA);
-  int rawB = analogRead(potPinB);
-
-  int angleA = mapConstrained(rawA, MIN_A, MAX_A, 0, 180);
-  int angleB = mapConstrained(rawB, MIN_B, MAX_B, 0, 180);
-
-  // Move Servo B to follow A
-  if (abs(angleA - angleB) > TOLERANCE) {
-    servoB.write(angleA);
+  // Read serial data from sender Arduino
+  while (Serial.available() > 0) {
+    char c = Serial.read();
+    
+    // Start of new position data
+    if (c == 'P') {
+      incomingData = "";
+    }
+    // End of data
+    else if (c == '\n') {
+      newData = true;
+    }
+    // Add character to string
+    else {
+      incomingData += c;
+    }
   }
-
-  // Debug output
-  Serial.print("Raw A: ");
-  Serial.print(rawA);
-  Serial.print(" | Raw B: ");
-  Serial.print(rawB);
-  Serial.print(" | Angle A: ");
-  Serial.print(angleA);
-  Serial.print(" | Angle B: ");
-  Serial.println(angleB);
-
-  delay(DELAY);
+  
+  // Process new data
+  if (newData) {
+    receivedPosition = incomingData.toInt();
+    
+    // Constrain to valid servo range
+    receivedPosition = constrain(receivedPosition, 0, 180);
+    
+    // Update micro servo position
+    microServo.write(receivedPosition);
+    
+    // Print received position
+    Serial.print("Received position: ");
+    Serial.print(receivedPosition);
+    Serial.println(" degrees");
+    
+    newData = false;  // Reset flag
+  }
+  
+  delay(20);  // Short delay for stability
 }
